@@ -29,6 +29,18 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- Refresh the vendored browser assets to ky-ui `0.13.0`
+  ([source](https://github.com/Busnes-app/ky-ui/commit/5fd851f4454e1da0a9b27976459e0aa21cdd91d3)).
+  The shipped browser bundle is unchanged.
+
+### Upgrade impact
+
+- No configuration changes or data migration are required.
+
+## Archived source 3a7cd96a1775fa4f0564ecb4906f45ab2a160869
+
+### Changes
+
 - Run CI for GitHub merge-queue candidates, including SQLite builds and tests.
 
 ### Upgrade impact
