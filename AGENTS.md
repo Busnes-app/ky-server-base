@@ -94,7 +94,7 @@ When the user requests a durable behavior change, record it here or in the relev
 
 ## Verification
 
-CI (`.github/workflows/ci.yml`) runs on every push and every non-draft pull request (drafts skip until marked ready):
+CI (`.github/workflows/ci.yml`) runs on pushes to `master`, non-draft pull requests, and merge-queue candidates:
 - `make lint` equivalent: gofmt, `go vet`, `go mod tidy`/`verify`
 - `scripts/check-pqc-tls.sh`: refuses `CurvePreferences` in non-test Go code and `tlsmlkem` overrides across non-test code, `go.mod`, workflows, Dockerfiles, Compose files and scripts, and runs `TestOIDCOutboundPQTLS` under both default and `GODEBUG=fips140=on`
 - `go test -race` with coverage on SQLite, and the same suite against PostgreSQL 18

@@ -29,6 +29,16 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- Run CI for GitHub merge-queue candidates, including SQLite builds and tests.
+
+### Upgrade impact
+
+- Existing installations need no configuration changes or data migration.
+
+## Archived source 8de7e18ed61be1741d86ad68fb3c2149f8be9a43
+
+### Changes
+
 - Upgrade Go toolchain to `1.27.0` and `github.com/go-jose/go-jose/v4` to `v4.1.9` to support
   RFC 9964 `ML-DSA-65` (`kty:"AKP"`) OIDC ID token and back-channel logout token verification
   alongside classical RSA, ECDSA, and EdDSA algorithms.
