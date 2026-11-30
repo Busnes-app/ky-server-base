@@ -94,6 +94,8 @@ When the user requests a durable behavior change, record it here or in the relev
 
 ## Verification
 
+- On pull requests and merge-queue candidates, required `publish` waits for every application CI job and required `promote` waits for `publish`. On pushes to `master`, those display names report actual image publication and promotion.
+
 CI (`.github/workflows/ci.yml`) runs on pushes to `master`, non-draft pull requests, and merge-queue candidates:
 - `make lint` equivalent: gofmt, `go vet`, `go mod tidy`/`verify`
 - `scripts/check-pqc-tls.sh`: refuses `CurvePreferences` in non-test Go code and `tlsmlkem` overrides across non-test code, `go.mod`, workflows, Dockerfiles, Compose files and scripts, and runs `TestOIDCOutboundPQTLS` under both default and `GODEBUG=fips140=on`
