@@ -29,6 +29,8 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- Require all CI suites, including smoke and PostgreSQL upgrades, before the merge queue can pass. Image publication and promotion still run after a push to `master`.
+
 - Refresh the vendored browser assets to ky-ui `0.13.0`
   ([source](https://github.com/Busnes-app/ky-ui/commit/5fd851f4454e1da0a9b27976459e0aa21cdd91d3)).
   The shipped browser bundle is unchanged.
