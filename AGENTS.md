@@ -99,7 +99,7 @@ When the user requests a durable behavior change, record it here or in the relev
 CI (`.github/workflows/ci.yml`) runs on pushes to `master`, non-draft pull requests, and merge-queue candidates:
 - `make lint` equivalent: gofmt, `go vet`, `go mod tidy`/`verify`
 - `scripts/check-pqc-tls.sh`: refuses `CurvePreferences` in non-test Go code and `tlsmlkem` overrides across non-test code, `go.mod`, workflows, Dockerfiles, Compose files and scripts, and runs `TestOIDCOutboundPQTLS` under both default and `GODEBUG=fips140=on`
-- `go test -race` with coverage on SQLite, and the same suite against PostgreSQL 18
+- `go test -race` with coverage on SQLite (plus `GODEBUG=fips140=on go test -count=1`), and the PostgreSQL 18 suite scoped dynamically to packages whose tests depend on `internal/testdb` or `KY_TEST_POSTGRES_DSN`
 - Frontend vitest suite, then typecheck/build plus a check that committed `web/dist` matches source (it is embedded in the binary)
 - `govulncheck` and `npm run audit`: strict production audit plus full high/critical audit,
   with the single dated development-tool exception in `docs/NPM-AUDIT.md`
@@ -129,7 +129,7 @@ Release changes require a new Current source summary and upgrade impact in
 Archive the previous shipped summary under its known commit. `make notes-check`
 uses Python 3 and compares against `HEAD^`; CI fetches two commits so the parent
 is present. Review prose accuracy separately; the gate checks presence/freshness.
-Run the full race suites with `GODEBUG=fips140=on` too; CI covers SQLite and
+Run the test suites with `GODEBUG=fips140=on` too (`go test -count=1`); CI covers SQLite and
 PostgreSQL. `python3 scripts/check-strong-crypto-compose.py` verifies actual
 overlay merges with synthetic inputs and starts no containers.
 

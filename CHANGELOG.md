@@ -29,6 +29,16 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- Speed up CI and preserve tested container images longer: bump `tested-image` artifact retention from 1 to 7 days, drop redundant `-race` from the `GODEBUG=fips140=on` strong-key passes (keeping `-race` on the default SQLite and PostgreSQL passes), dynamically scope PostgreSQL CI runs to packages whose tests exercise `internal/testdb` or `KY_TEST_POSTGRES_DSN`, release idle Postgres admin connections in `internal/testdb`, and parallelize isolated `internal/api` tests.
+
+### Upgrade impact
+
+- No runtime, configuration, or data migration changes are required.
+
+## Archived source b8e47bf47558ed226bc7f2583bb1bc3cb8908222
+
+### Changes
+
 - Require all CI suites, including smoke and PostgreSQL upgrades, before the merge queue can pass. Image publication and promotion still run after a push to `master`.
 
 - Refresh the vendored browser assets to ky-ui `0.13.0`
