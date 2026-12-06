@@ -170,14 +170,16 @@ jobs:
         run: |
           set -euo pipefail
           mod="$(go list -m)"
-          mapfile -t pkgs < <(
-            {
-              go list -test -f "{{if .ForTest}}{{\$p := .ForTest}}{{range .Deps}}{{if eq . \"${mod}/internal/testdb\"}}{{\$p}}{{\"\n\"}}{{end}}{{end}}{{end}}" ./...
-              while IFS= read -r file; do
-                go list "./$(dirname "$file")"
-              done < <(git grep -l 'KY_TEST_POSTGRES_DSN' -- '*_test.go' || true)
-            } | sort -u
-          )
+          testdb_pkgs="$(go list -test -f "{{if .ForTest}}{{\$p := .ForTest}}{{range .Deps}}{{if eq . \"${mod}/internal/testdb\"}}{{\$p}}{{\"\n\"}}{{end}}{{end}}{{end}}" ./...)"
+          dsn_files="$(git grep -l 'KY_TEST_POSTGRES_DSN' -- '*_test.go' || true)"
+          dsn_pkgs=""
+          if [ -n "$dsn_files" ]; then
+            while IFS= read -r file; do
+              pkg="$(go list "./$(dirname "$file")")"
+              dsn_pkgs+="${pkg}"$'\n'
+            done <<< "$dsn_files"
+          fi
+          mapfile -t pkgs < <(printf '%s\n%s\n' "$testdb_pkgs" "$dsn_pkgs" | grep -v '^$' | sort -u)
           [ "${#pkgs[@]}" -gt 0 ] || { echo "::error::no PostgreSQL test packages found" >&2; exit 1; }
           printf 'PostgreSQL test packages (%d):\n' "${#pkgs[@]}"
           printf '  %s\n' "${pkgs[@]}"
