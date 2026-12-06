@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,17 +18,31 @@ import (
 	"github.com/Busnes-app/ky_server_base/internal/store"
 )
 
+var (
+	testPasswordHashOnce sync.Once
+	testPasswordHashVal  string
+	testPasswordHashErr  error
+)
+
+func cachedTestPasswordHash(t *testing.T) string {
+	t.Helper()
+	testPasswordHashOnce.Do(func() {
+		testPasswordHashVal, testPasswordHashErr = password.Hash("SuperSecretPass123!")
+	})
+	if testPasswordHashErr != nil {
+		t.Fatalf("hash password: %v", testPasswordHashErr)
+	}
+	return testPasswordHashVal
+}
+
 // loginAs creates a user with the given role and returns its session cookie.
 func loginAs(t *testing.T, srv *api.Server, st store.Store, username, role string) *http.Cookie {
 	t.Helper()
 
 	const testPassword = "SuperSecretPass123!"
-	hash, err := password.Hash(testPassword)
-	if err != nil {
-		t.Fatalf("hash password: %v", err)
-	}
+	hash := cachedTestPasswordHash(t)
 
-	err = st.Users().CreateUser(context.Background(), &store.User{
+	err := st.Users().CreateUser(context.Background(), &store.User{
 		ID:           "usr_" + username,
 		Username:     username,
 		PasswordHash: hash,
@@ -73,6 +88,7 @@ func do(t *testing.T, srv *api.Server, method, path string, cookie *http.Cookie)
 // Settings drive the login screen, so part of the payload is public. Secrets
 // (SCIM bearer token, recovery token) live in extra_settings and must not be.
 func TestSettingsExposureByRole(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	if err := st.Settings().SetSetting(context.Background(), "scim_token", "super-secret-bearer"); err != nil {
 		t.Fatalf("seed setting: %v", err)
@@ -152,21 +168,21 @@ func TestPrivilegedEndpointsRequireAdmin(t *testing.T) {
 		{"GET", "/api/admin/users"},
 	}
 
+	srv, st, _ := setupTestServer(t)
+	member := loginAs(t, srv, st, "bob", "user")
+	admin := loginAs(t, srv, st, "alice", "admin")
+
 	for _, tc := range cases {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			srv, st, _ := setupTestServer(t)
-
 			if got := do(t, srv, tc.method, tc.path, nil).Code; got != http.StatusUnauthorized {
 				t.Errorf("anonymous: got %d, want 401", got)
 			}
 
-			member := loginAs(t, srv, st, "bob", "user")
 			if got := do(t, srv, tc.method, tc.path, member).Code; got != http.StatusForbidden {
 				t.Errorf("non-admin: got %d, want 403", got)
 			}
 
 			// Admins get through: any status other than 401/403 proves authorization passed.
-			admin := loginAs(t, srv, st, "alice", "admin")
 			if got := do(t, srv, tc.method, tc.path, admin).Code; got == http.StatusUnauthorized || got == http.StatusForbidden {
 				t.Errorf("admin was blocked: got %d", got)
 			}
@@ -176,6 +192,7 @@ func TestPrivilegedEndpointsRequireAdmin(t *testing.T) {
 
 // The Directory page lists every account through the admin route, paged and without secrets.
 func TestAdminUserListIsPagedAndCarriesNoSecrets(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	admin := loginAs(t, srv, st, "alice", "admin")
 	for _, u := range []*store.User{
@@ -213,6 +230,7 @@ func TestAdminUserListIsPagedAndCarriesNoSecrets(t *testing.T) {
 // A legacy signed delivery must not create a user after webhook retirement; the removed
 // path also loses its credentialed-write CSRF exemption.
 func TestRetiredKyIdentityWebhookCannotSynchronize(t *testing.T) {
+	t.Parallel()
 	_, st, cfg := setupTestServer(t)
 	cfg.SSO.KySignOnHMACSecret = "legacy-secret-for-webhook-test"
 	srv := api.NewServer(cfg, st)

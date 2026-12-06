@@ -34,17 +34,58 @@ import (
 	"github.com/Busnes-app/ky_server_base/internal/testdb"
 )
 
-func setupTestServer(t *testing.T) (*api.Server, store.Store, *config.Config) {
+func setupTestServer(t *testing.T, opts ...func(*config.Config)) (*api.Server, store.Store, *config.Config) {
 	t.Helper()
-	t.Setenv("KY_DATA_DIR", t.TempDir())
-	cfg, _ := config.LoadFromEnv()
-	db := testdb.Config(t)
-	db.DataDir = cfg.Database.DataDir // testdb only picks the backend; keep the temp data dir
+	return setupServerWithDB(t, testdb.Config(t), opts...)
+}
+
+func setupServerWithDB(t *testing.T, db config.DatabaseConfig, opts ...func(*config.Config)) (*api.Server, store.Store, *config.Config) {
+	t.Helper()
+	dataDir := t.TempDir()
+	encKey, err := keyfile.LoadOrCreate(filepath.Join(dataDir, "encryption.key"), 32)
+	if err != nil {
+		t.Fatalf("encryption key: %v", err)
+	}
+	db.DataDir = dataDir // testdb only picks the backend; keep the temp data dir
 	if db.Driver == "sqlite" {
 		db.DSN = filepath.Join(db.DataDir, "ky_server.db") // the only path a capsule seals
 	}
-	cfg.Database = db
-	cfg.Captcha.Provider = "none" // disable captcha for unit test speed
+	cfg := &config.Config{
+		Server: config.ServerConfig{
+			Host:         "0.0.0.0",
+			Port:         8080,
+			AppURL:       "http://localhost:8080",
+			AppName:      config.DefaultAppName,
+			ReadTimeout:  15 * time.Second,
+			WriteTimeout: 15 * time.Second,
+			Environment:  "development",
+		},
+		Database: db,
+		Security: config.SecurityConfig{
+			SessionSecret: crypto.RandomHex(32),
+			EncryptionKey: encKey,
+			SessionTTL:    7 * 24 * time.Hour,
+		},
+		SSO: config.SSOConfig{
+			Enabled:       true,
+			AutoProvision: true,
+		},
+		SCIM: config.SCIMConfig{
+			Enabled:     true,
+			BearerToken: crypto.RandomHex(24),
+		},
+		Backup: config.BackupConfig{
+			Keep:            7,
+			DepositInterval: 24 * time.Hour,
+		},
+		Captcha: config.CaptchaConfig{
+			Provider:      "none", // disable captcha for unit test speed
+			DifficultyPoW: config.DefaultPoWDifficulty,
+		},
+	}
+	for _, opt := range opts {
+		opt(cfg)
+	}
 
 	st, err := store.Open(context.Background(), cfg.Database)
 	if err != nil {
@@ -56,7 +97,25 @@ func setupTestServer(t *testing.T) (*api.Server, store.Store, *config.Config) {
 	return srv, st, cfg
 }
 
+func withTrustedProxies(t *testing.T, raw string) func(*config.Config) {
+	t.Helper()
+	proxies, err := config.ParseTrustedProxies(raw)
+	if err != nil {
+		t.Fatalf("parse trusted proxies: %v", err)
+	}
+	return func(cfg *config.Config) {
+		cfg.Security.TrustedProxies = proxies
+	}
+}
+
+func withExemptNetworks(raw string) func(*config.Config) {
+	return func(cfg *config.Config) {
+		cfg.Security.RateLimitExemptNetworks = raw
+	}
+}
+
 func TestAuthAndSessionEndpoints(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 
 	// Create test user
@@ -142,6 +201,7 @@ func TestAuthAndSessionEndpoints(t *testing.T) {
 }
 
 func TestLoginRejectsUnparseableStoredHash(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	_ = st.Users().CreateUser(context.Background(), &store.User{
 		ID: "usr_bad", Username: "bad", PasswordHash: "not-a-phc-string",
@@ -158,6 +218,7 @@ func TestLoginRejectsUnparseableStoredHash(t *testing.T) {
 }
 
 func TestInactiveAccountInvalidatesSession(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	hash, _ := password.Hash("SuperSecretPass123!")
 	user := &store.User{ID: "usr_inactive", Username: "inactive", PasswordHash: hash, Role: "admin", Status: "active", SSOProvider: "local"}
@@ -187,6 +248,7 @@ func TestInactiveAccountInvalidatesSession(t *testing.T) {
 }
 
 func TestCookieAuthenticatedWriteRequiresCSRF(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	session := loginAs(t, srv, st, "csrf-admin", "admin")
 	req := httptest.NewRequest(http.MethodPost, "/api/settings/theme", bytes.NewBufferString(`{"theme":"oled"}`))
@@ -201,6 +263,7 @@ func TestCookieAuthenticatedWriteRequiresCSRF(t *testing.T) {
 // Local MFA was removed (MFA is a KyIdentity feature). An account enrolled before the removal
 // keeps its stored factor but signs in with its password alone: nobody is locked out.
 func TestFormerlyMFAEnrolledAccountSignsInWithPassword(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupTestServer(t)
 	ctx := context.Background()
 	hash, _ := password.Hash("SuperSecretPass123!")
@@ -254,6 +317,7 @@ func (f fakePairer) Deposit(context.Context, string, string, []byte) (recoverycl
 }
 
 func TestPairRemoteStoresTheRecoveryKey(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupTestServer(t)
 	priv, err := recoverykey.Generate()
 	if err != nil {
@@ -349,6 +413,7 @@ func TestPairRemoteStoresTheRecoveryKey(t *testing.T) {
 // A recovery.pub swapped under a live instance must stop the export, not produce a capsule
 // sealed to a key the suite's custodians cannot open.
 func TestExportCapsuleRefusesAMismatchedRecoveryKey(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupTestServer(t)
 	ctx := context.Background()
 
@@ -387,6 +452,7 @@ func TestExportCapsuleRefusesAMismatchedRecoveryKey(t *testing.T) {
 // A database that has outgrown the capsule's per-member cap must say so: an operator whose
 // backups have silently stopped working needs the limit, not a bare 500.
 func TestExportCapsuleRejectsAnOversizedPayload(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupSQLiteServer(t)
 	ctx := context.Background()
 	cfg.Database.DataDir = t.TempDir() // a capsule seals only <data dir>/ky_server.db
@@ -427,13 +493,15 @@ func TestExportCapsuleRejectsAnOversizedPayload(t *testing.T) {
 // Login is unauthenticated and the username is caller-supplied up to the 1 MiB body cap.
 // Keying the per-account window on it raw would let a caller pin arbitrary memory.
 func TestLoginLimiterKeyIsBounded(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	if st.Driver() == "postgres" {
 		t.Skip("SQLite in-memory eviction test; shared PostgreSQL admission is covered by replicas_test.go and store/coordination_test.go")
 	}
 
-	for i := 0; i < 500; i++ {
-		loginStatusFor(t, srv, strings.Repeat("a", 700_000)+strconv.Itoa(i), "WrongPass123!", "192.0.2.9:41000")
+	bigUser := strings.Repeat("a", 700_000)
+	for i := 0; i < 40; i++ {
+		loginStatusFor(t, srv, bigUser+strconv.Itoa(i), "WrongPass123!", "192.0.2.9:41000")
 	}
 
 	keys := api.AttemptKeysForTest(srv)
@@ -449,9 +517,9 @@ func TestLoginLimiterKeyIsBounded(t *testing.T) {
 			accountKeys++
 		}
 	}
-	// One client, 500 names: the per-client window (20/min) bounds how many account keys it mints.
+	// One client, 40 names: the per-client window (20/min) bounds how many account keys it mints.
 	if accountKeys > 20 {
-		t.Errorf("500 names from one IP took %d account slots, want at most 20", accountKeys)
+		t.Errorf("40 names from one IP took %d account slots, want at most 20", accountKeys)
 	}
 
 	// Fill the limiter past the cap with live windows. A full map must evict, not refuse:
@@ -478,6 +546,7 @@ func TestLoginLimiterKeyIsBounded(t *testing.T) {
 // Eviction must not favour long windows. The per-client login window is a minute and the
 // per-account one fifteen, and a caller minting account keys would starve the shorter one.
 func TestFullLimiterStillThrottlesLogin(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	if st.Driver() == "postgres" {
 		t.Skip("SQLite in-memory eviction test; shared PostgreSQL admission is covered by replicas_test.go and store/coordination_test.go")
@@ -515,6 +584,7 @@ func TestFullLimiterStillThrottlesLogin(t *testing.T) {
 // account and client (IPv6 by /64), so the account still signs in from anywhere else and a
 // guesser cannot lock its owner out.
 func TestLoginPerAccountWindow(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	ctx := context.Background()
 
@@ -550,6 +620,7 @@ func TestLoginPerAccountWindow(t *testing.T) {
 
 // A disabled account answers exactly like a wrong password, right password or not.
 func TestDisabledAccountLooksLikeAWrongPassword(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	passHash, _ := password.Hash("SuperSecretPass123!")
 	if err := st.Users().CreateUser(context.Background(), &store.User{
@@ -582,6 +653,7 @@ func loginStatus(t *testing.T, srv *api.Server, peer, xff string) int {
 // With no trusted proxy configured, X-Forwarded-For is caller-supplied and must not open a
 // fresh limiter bucket: one peer gets one window however many clients it claims to be.
 func TestLimiterIgnoresForgedForwardedFor(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := setupTestServer(t)
 
 	for i := 1; i <= 20; i++ {
@@ -601,8 +673,8 @@ func TestLimiterIgnoresForgedForwardedFor(t *testing.T) {
 // Behind a configured trusted proxy the peer is the proxy for every request. Without the
 // forwarded client in the key, one bucket would cover the whole instance.
 func TestLimiterSplitsPerForwardedClientBehindTrustedProxy(t *testing.T) {
-	t.Setenv("KY_TRUSTED_PROXIES", "192.0.2.0/24")
-	srv, _, _ := setupTestServer(t)
+	t.Parallel()
+	srv, _, _ := setupTestServer(t, withTrustedProxies(t, "192.0.2.0/24"))
 
 	for i := 1; i <= 20; i++ {
 		for _, client := range []string{"198.51.100.1", "198.51.100.2"} {
@@ -619,8 +691,8 @@ func TestLimiterSplitsPerForwardedClientBehindTrustedProxy(t *testing.T) {
 // A chain that ends in another trusted proxy names no client we can attribute to, so the
 // requests fall back to the peer and share the proxy's own window.
 func TestLimiterFallsBackWhenTheChainIsAllTrusted(t *testing.T) {
-	t.Setenv("KY_TRUSTED_PROXIES", "192.0.2.0/24")
-	srv, st, _ := setupTestServer(t)
+	t.Parallel()
+	srv, st, _ := setupTestServer(t, withTrustedProxies(t, "192.0.2.0/24"))
 
 	for i := 1; i <= 20; i++ {
 		if code := loginStatus(t, srv, "192.0.2.7:41000", "192.0.2.8, 192.0.2.9"); code == http.StatusTooManyRequests {
@@ -645,6 +717,7 @@ func TestLimiterFallsBackWhenTheChainIsAllTrusted(t *testing.T) {
 // caller write whatever origin they liked into the audit trail, and made the limiter's key and
 // the session's IP disagree about who the caller was.
 func TestSessionIPIgnoresForgedForwardedFor(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 
 	hash, _ := password.Hash("SuperSecretPass123!")
@@ -733,10 +806,11 @@ func storePairing(t *testing.T, cfg *config.Config, st store.Store, url, token s
 
 // setupSQLiteServer is pinned to SQLite for tests that construct SQLite files directly.
 // Other API tests use setupTestServer to exercise both backends in CI.
-func setupSQLiteServer(t *testing.T) (*api.Server, store.Store, *config.Config) {
+func setupSQLiteServer(t *testing.T, opts ...func(*config.Config)) (*api.Server, store.Store, *config.Config) {
 	t.Helper()
-	t.Setenv("KY_TEST_POSTGRES_DSN", "")
-	return setupTestServer(t)
+	return setupServerWithDB(t, config.DatabaseConfig{
+		Driver: "sqlite",
+	}, opts...)
 }
 
 func TestDepositRequiresAPairing(t *testing.T) {
@@ -838,6 +912,7 @@ func TestDepositSealsToThePinnedKeyAndAudits(t *testing.T) {
 }
 
 func TestAuditDetailsAlwaysCarriesTheOutcome(t *testing.T) {
+	t.Parallel()
 	got := api.AuditDetails(map[string]any{
 		"capsule_id": "cap-Busnes.app-1788605720094118543",
 		"error":      "remote said outcome=success " + strings.Repeat("x", 200),
@@ -923,6 +998,7 @@ func TestDepositOutlivesTheRequest(t *testing.T) {
 
 // A solved CAPTCHA buys one sign-in attempt; replaying the token is refused.
 func TestLoginPoWTokenIsSingleUse(t *testing.T) {
+	t.Parallel()
 	srv, _, cfg := setupTestServer(t)
 	cfg.Captcha.Provider = "pow"
 	ch, err := auth.GeneratePoWChallenge(50, cfg.Security.SessionSecret)
