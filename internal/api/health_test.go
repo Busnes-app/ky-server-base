@@ -52,6 +52,7 @@ func assertProbe(t *testing.T, w *httptest.ResponseRecorder, code int, word stri
 }
 
 func TestLivezNeedsNoStore(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
@@ -63,6 +64,7 @@ func TestLivezNeedsNoStore(t *testing.T) {
 }
 
 func TestReadyzFollowsTheStore(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	assertProbe(t, probe(t, srv, "GET", "/readyz"), http.StatusOK, "ready")
 	if w := probe(t, srv, "HEAD", "/readyz"); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" {
@@ -88,6 +90,7 @@ func TestReadyzFollowsTheStore(t *testing.T) {
 
 // A Ping that never answers is cut at one second, never held open by the probe.
 func TestReadyzTimesOutAStalledPing(t *testing.T) {
+	t.Parallel()
 	_, st, cfg := setupTestServer(t)
 	srv := api.NewServer(cfg, &pingCountingStore{Store: st, stall: true})
 	start := time.Now()
@@ -98,6 +101,7 @@ func TestReadyzTimesOutAStalledPing(t *testing.T) {
 }
 
 func TestReadyzCachesOnePingPerSecond(t *testing.T) {
+	t.Parallel()
 	_, st, cfg := setupTestServer(t)
 	counting := &pingCountingStore{Store: st}
 	srv := api.NewServer(cfg, counting)
@@ -126,6 +130,7 @@ func TestReadyzCachesOnePingPerSecond(t *testing.T) {
 }
 
 func TestDrainingTurnsOnlyReadinessOff(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := setupTestServer(t)
 	assertProbe(t, probe(t, srv, "GET", "/readyz"), http.StatusOK, "ready")
 	srv.StartDraining()
@@ -152,6 +157,7 @@ func (f frozenStore) Sessions() store.SessionStore { return frozenSessions{f.Sto
 // Ordinary and backup management requests leave response time before the write deadline.
 // Only capsule operations keep the long budget.
 func TestStalledRequestEndsAtTheWriteDeadline(t *testing.T) {
+	t.Parallel()
 	_, st, cfg := setupTestServer(t)
 	cfg.Server.WriteTimeout = 200 * time.Millisecond
 	srv := api.NewServer(cfg, frozenStore{st})
@@ -205,6 +211,7 @@ func TestStalledRequestEndsAtTheWriteDeadline(t *testing.T) {
 }
 
 func TestFrozenDatabaseStillAllowsAnErrorReply(t *testing.T) {
+	t.Parallel()
 	_, st, cfg := setupTestServer(t)
 	cfg.Server.WriteTimeout = 2 * time.Second
 	srv := httptest.NewUnstartedServer(api.NewServer(cfg, frozenStore{st}))

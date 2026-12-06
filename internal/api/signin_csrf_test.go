@@ -11,6 +11,7 @@ import (
 // log the victim into an attacker's account. The browser's Sec-Fetch-Site label refuses it;
 // API clients send none.
 func TestCrossSiteSignInIsRefused(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := setupTestServer(t)
 	for _, path := range []string{"/api/auth/login"} {
 		for site, want := range map[string]bool{"cross-site": true, "same-site": true, "same-origin": false, "": false} {
@@ -32,6 +33,7 @@ func TestCrossSiteSignInIsRefused(t *testing.T) {
 // Over plain HTTP (a LAN address) browsers send no Sec-Fetch-Site, but a cross-origin form
 // POST still carries Origin: a foreign one is refused, the server's own host is not.
 func TestForeignOriginSignInIsRefusedWithoutFetchMetadata(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := setupTestServer(t)
 	for origin, want := range map[string]bool{
 		"http://evil.example":      true,

@@ -78,6 +78,7 @@ func auditRows(t *testing.T, st store.Store, action string) []*store.AuditRecord
 }
 
 func TestPinKeyIsWriteOnce(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	session := loginAs(t, srv, st, "alice", "admin")
 	first, _ := recoverykey.Generate()
@@ -140,6 +141,7 @@ func (s failingStatusSettings) GetSetting(ctx context.Context, key string) (stri
 }
 
 func TestBackupStatusDoesNotTurnReadFailuresIntoUnpaired(t *testing.T) {
+	t.Parallel()
 	for _, stall := range []bool{false, true} {
 		t.Run(fmt.Sprintf("timeout=%v", stall), func(t *testing.T) {
 			srv, st, cfg := setupTestServer(t)
@@ -220,6 +222,7 @@ func TestBackupEndpointsDoNotHideARecoveryRecordReadFailure(t *testing.T) {
 }
 
 func TestPinKeyBadTopology(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	session := loginAs(t, srv, st, "alice", "admin")
 	priv, _ := recoverykey.Generate()
@@ -306,6 +309,7 @@ func TestRunWritesLocalCopy0600(t *testing.T) {
 }
 
 func TestUnpairKeepsPin(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	priv, _ := recoverykey.Generate()
 	api.SetRecoveryClientForTest(srv, fakePairer{result: recoveryclient.PairingResult{
@@ -341,6 +345,7 @@ func TestUnpairKeepsPin(t *testing.T) {
 }
 
 func TestScheduleBounds(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	session := loginAs(t, srv, st, "alice", "admin")
 	for _, tc := range []struct {
@@ -362,6 +367,7 @@ func TestScheduleBounds(t *testing.T) {
 }
 
 func TestStatusNeverCarriesToken(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupTestServer(t)
 	priv, _ := recoverykey.Generate()
 	ctx := context.Background()
@@ -387,6 +393,7 @@ func TestStatusNeverCarriesToken(t *testing.T) {
 // A session without the CSRF header stops at the middleware. With no key pinned, the handler
 // itself would answer 412, so 403 proves it never ran.
 func TestExportCapsuleRequiresCSRF(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	req := httptest.NewRequest("POST", "/api/backup/export-capsule", nil)
 	req.AddCookie(loginAs(t, srv, st, "alice", "admin"))
@@ -400,6 +407,7 @@ func TestExportCapsuleRequiresCSRF(t *testing.T) {
 // The SPA catch-all may answer a wrong-method request, so the property pinned is that no
 // method but POST produces a capsule attachment.
 func TestExportCapsuleOnlyPOST(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupTestServer(t)
 	priv, _ := recoverykey.Generate()
 	if err := recoveryclient.StoreRecoveryKey(cfg.Database.DataDir, backupSettings(context.Background(), st), recoveryclient.RecoveryKey{Public: priv.Public(), Threshold: 2, TotalShares: 3}); err != nil {
@@ -612,6 +620,7 @@ func (c *cancellingPairer) ClaimPairing(ctx context.Context, serverURL, pairingC
 // pin, the stored pairing and the audit row must all land even if the admin's connection is
 // gone, or the instance is left half-paired with nothing on record.
 func TestPairRemoteOutlivesTheRequest(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupTestServer(t)
 	ctx := context.Background()
 	priv, _ := recoverykey.Generate()
@@ -676,6 +685,7 @@ func (b *blockingPairer) ClaimPairing(ctx context.Context, serverURL, pairingCod
 // knows nothing about them. WaitDetached is what stands between them and the store closing, so
 // it must not return while one is still running.
 func TestWaitDetachedBlocksUntilAPairingFinishes(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupTestServer(t)
 	priv, _ := recoverykey.Generate()
 	pairer := &blockingPairer{
@@ -736,6 +746,7 @@ func (b *blockingBody) Read(p []byte) (int, error) {
 // the wait returns and the store closes under a request that is about to pair. Registration has
 // to happen before the first byte is read.
 func TestDetachedHandlerRegistersBeforeReadingItsBody(t *testing.T) {
+	t.Parallel()
 	srv, st, _ := setupTestServer(t)
 	session := loginAs(t, srv, st, "alice", "admin")
 	body := &blockingBody{reading: make(chan struct{}), release: make(chan struct{})}
@@ -793,6 +804,7 @@ func (b *blockingSessionStore) Sessions() store.SessionStore { return b.sessions
 // otherwise WaitDetached sees zero, returns, and the store closes under a request that is about
 // to enter handlePinKey and pin a key. Registration inside the handler is too late.
 func TestDetachedRegistrationCoversTheAuthLookup(t *testing.T) {
+	t.Parallel()
 	srv, st, cfg := setupTestServer(t)
 	session := loginAs(t, srv, st, "alice", "admin")
 
@@ -830,6 +842,7 @@ func TestDetachedRegistrationCoversTheAuthLookup(t *testing.T) {
 // Wait, and Shutdown returning on its timeout is no barrier: two admin requests arriving at
 // SIGTERM can do exactly this. The counter has to tolerate registration concurrent with the wait.
 func TestDetachedRegistrationRacesWait(t *testing.T) {
+	t.Parallel()
 	srv := &api.Server{} // the zero value has to work: this exercises the counter, nothing else
 	release := api.RegisterDetachedForTest(srv)
 

@@ -32,6 +32,7 @@ func replicaServers(t *testing.T) (*api.Server, *api.Server, store.Store) {
 }
 
 func TestReplicasShareLoginLimitsAndSessions(t *testing.T) {
+	t.Parallel()
 	a, b, st := replicaServers(t)
 	session := loginAs(t, a, st, "replica-user", "user")
 	if w := do(t, b, "GET", "/api/auth/me", session); !strings.Contains(w.Body.String(), `"authenticated":true`) {
@@ -58,6 +59,7 @@ func TestReplicasShareLoginLimitsAndSessions(t *testing.T) {
 }
 
 func TestReplicasSpendCAPTCHAExactlyOnce(t *testing.T) {
+	t.Parallel()
 	a, st, cfg := setupTestServer(t)
 	if st.Driver() != "postgres" {
 		t.Skip("requires PostgreSQL")
@@ -112,6 +114,7 @@ func TestReplicasSpendCAPTCHAExactlyOnce(t *testing.T) {
 }
 
 func TestReplicaSeesOfficeNetworkRemoval(t *testing.T) {
+	t.Parallel()
 	a, b, st := replicaServers(t)
 	admin := loginAs(t, a, st, "networks-owner", "admin")
 	if w := putNetworks(t, a, admin, officeRange); w.Code != http.StatusOK {
@@ -134,6 +137,7 @@ func TestReplicaSeesOfficeNetworkRemoval(t *testing.T) {
 }
 
 func TestPostgresSecurityStoreFailureNeverFallsBack(t *testing.T) {
+	t.Parallel()
 	for _, table := range []string{"security_windows", "spent_challenges"} {
 		t.Run(table, func(t *testing.T) {
 			srv, st, cfg := setupTestServer(t)
