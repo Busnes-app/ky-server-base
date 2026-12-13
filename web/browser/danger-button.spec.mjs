@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
-import { THEME_CATALOG } from '../src/ky-ui/themes.js';
+import { catalogForBrand } from '../src/ky-ui/themes.js';
 
 // Base defines .btn-danger but renders none, and products built from it inherit the class. So this
 // diagnostic adds one labelled button to the real signed-in page, under the real CSS and CSP, and
 // measures its rendered label on its fill (screenshot pixels: hover opacity and focus included)
 // for every suite palette.
 const BASE_THEMES = ['nord', 'paper'];
-const SUITE = THEME_CATALOG.filter(t => !t.id.startsWith('busnes-') && !BASE_THEMES.includes(t.id)).map(t => t.id);
+const SUITE = catalogForBrand().filter(t => !t.id.startsWith('busnes-') && !BASE_THEMES.includes(t.id)).map(t => t.id);
 
 // Fill = the most common pixel; label = the pixel that contrasts most with it. The clip stays
 // inside the rounded corners, so the page behind the button is never sampled.

@@ -29,6 +29,17 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- Refresh ky-ui to 0.21.1. The Ky theme picker offers Keystone and Damson in place of Ocean and Ky.
+- Build the server and its container with Go 1.27.5 to pick up the standard library security fixes.
+
+### Upgrade impact
+
+- Redeploy the new image to use the patched server and embedded browser assets. Retired theme choices follow the system setting until the user selects another theme. No data migration or configuration changes are required.
+
+## Archived source 3cdd4b98bf21b543b30403acf325b133315043e3
+
+### Changes
+
 - Speed up CI and preserve tested container images longer: bump `tested-image` artifact retention from 1 to 7 days, drop redundant `-race` from the `GODEBUG=fips140=on` strong-key passes (keeping `-race` on the default SQLite and PostgreSQL passes), dynamically scope PostgreSQL CI runs to packages whose tests exercise `internal/testdb` or `KY_TEST_POSTGRES_DSN`, release idle Postgres admin connections in `internal/testdb`, and parallelize isolated `internal/api` tests.
 
 ### Upgrade impact
