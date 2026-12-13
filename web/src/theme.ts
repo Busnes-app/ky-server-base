@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { readChoice, saveChoice, watchChoice } from './ky-ui/theme';
-import { SYSTEM_THEME, THEME_CATALOG, applyThemeVariables, findTheme } from './ky-ui/themes';
+import { SYSTEM_THEME, catalogForBrand, applyThemeVariables, findTheme } from './ky-ui/themes';
 // The shared suite catalog; explicit choices are local to this browser under the same key.
-export const THEME_OPTIONS = [SYSTEM_THEME, ...THEME_CATALOG];
+export const THEME_OPTIONS = [SYSTEM_THEME, ...catalogForBrand()];
 export function themeMode(theme: string): string {
   const scheme = findTheme(theme)?.scheme;
   return scheme === 'light' ? 'Light' : scheme === 'dark' ? 'Dark' : 'Follows device';
