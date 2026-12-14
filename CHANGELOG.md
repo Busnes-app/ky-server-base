@@ -29,6 +29,16 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- Add a one-line `CLAUDE.md` that imports `AGENTS.md`, so Claude Code sessions read the repository's agent instructions.
+
+### Upgrade impact
+
+- No server, database, key, configuration or user workflow change.
+
+## Archived source 4f0cfb5899c42af6458c3aa90df92aeb7348c6de
+
+### Changes
+
 - Refresh ky-ui to 0.21.1. The Ky theme picker offers Keystone and Damson in place of Ocean and Ky.
 - Build the server and its container with Go 1.27.5 to pick up the standard library security fixes.
 
