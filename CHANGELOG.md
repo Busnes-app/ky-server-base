@@ -29,6 +29,16 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- Refresh ky-ui to 0.21.2 (Busnes-app/ky-ui@9e9bb97): the shared app marks add Vault and Billing.
+
+### Upgrade impact
+
+- No server, database, key, configuration or user workflow change. This server has no app rail, so its embedded browser assets are unchanged.
+
+## Archived source b579e1f76b0b2ba43508f8452f882e7545d3c3fb
+
+### Changes
+
 - Add a one-line `CLAUDE.md` that imports `AGENTS.md`, so Claude Code sessions read the repository's agent instructions.
 
 ### Upgrade impact
