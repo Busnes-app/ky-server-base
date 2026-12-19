@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Busnes-app/ky-primitives/password"
@@ -40,6 +41,34 @@ const (
 	loginAccountLimit  = 10
 	loginAccountWindow = 15 * time.Minute
 )
+
+// loginDummy is the hash unknown and password-less names verify against. It is minted on
+// first use and kept only once minted, so a mint shed under load is retried next time.
+var loginDummy struct {
+	mu   sync.Mutex
+	hash string
+}
+
+func loginDummyHash() (string, error) {
+	loginDummy.mu.Lock()
+	defer loginDummy.mu.Unlock()
+	if loginDummy.hash != "" {
+		return loginDummy.hash, nil
+	}
+	h, err := password.Hash(crypto.RandomHex(32))
+	if err != nil {
+		return "", err
+	}
+	loginDummy.hash = h
+	return h, nil
+}
+
+// writeAuthBusy answers a password check the derivation budget shed (password.ErrBusy):
+// the server saying "not now", not the user getting the password wrong.
+func (s *Server) writeAuthBusy(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "1")
+	s.writeError(w, http.StatusServiceUnavailable, "Authentication temporarily unavailable")
+}
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -106,14 +135,31 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusInternalServerError, "Authentication error")
 		return
 	}
-	ok := false
-	if user == nil || user.PasswordHash == "" {
-		password.DummyVerify() // an unknown or password-less name costs what a wrong password costs
-	} else {
-		ok, _ = password.Verify(req.Password, user.PasswordHash)
+	// An unknown or password-less name verifies against loginDummyHash, so it costs what a
+	// wrong password costs and meets the same derivation budget: under load both answer 503,
+	// never 401 for one and 503 for the other.
+	known := user != nil && user.PasswordHash != ""
+	stored := ""
+	if known {
+		stored = user.PasswordHash
+	} else if stored, err = loginDummyHash(); err != nil {
+		refund()
+		if errors.Is(err, password.ErrBusy) {
+			s.writeAuthBusy(w)
+			return
+		}
+		s.writeError(w, http.StatusInternalServerError, "Authentication error")
+		return
+	}
+	ok, err := s.verifyPassword(req.Password, stored)
+	if errors.Is(err, password.ErrBusy) {
+		// The server shed the derivation; the guess was never checked, so it is not a strike.
+		refund()
+		s.writeAuthBusy(w)
+		return
 	}
 	// A disabled account answers like a wrong password, so the status cannot enumerate it.
-	if !ok || user.Status != "active" {
+	if !known || err != nil || !ok || user.Status != "active" {
 		s.writeError(w, http.StatusUnauthorized, "Invalid credentials")
 		return
 	}

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Busnes-app/ky-primitives/capsule"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -294,9 +295,22 @@ func loginStatusFor(t *testing.T, srv *api.Server, username, pass, peer string) 
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.RemoteAddr = peer
-	w := httptest.NewRecorder()
-	srv.ServeHTTP(w, req)
-	return w
+	return serveLogin(srv, req, body)
+}
+
+// serveLogin sends a sign-in the way a client honouring Retry-After does: a 503 means the
+// password derivation budget shed the check (parallel tests share it), not an answer.
+func serveLogin(srv *api.Server, req *http.Request, body []byte) *httptest.ResponseRecorder {
+	for attempt := 0; ; attempt++ {
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+		if w.Code != http.StatusServiceUnavailable || attempt == 20 {
+			return w
+		}
+		time.Sleep(250 * time.Millisecond)
+		req = req.Clone(req.Context())
+		req.Body = io.NopCloser(bytes.NewReader(body))
+	}
 }
 
 // fakePairer stands in for KyRecovery: the real client refuses non-HTTPS and private hosts,

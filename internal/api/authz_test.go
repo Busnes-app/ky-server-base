@@ -57,8 +57,7 @@ func loginAs(t *testing.T, srv *api.Server, st store.Store, username, role strin
 	body, _ := json.Marshal(map[string]string{"username": username, "password": testPassword})
 	req := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	srv.ServeHTTP(w, req)
+	w := serveLogin(srv, req, body)
 	if w.Code != http.StatusOK {
 		t.Fatalf("login as %s: got %d: %s", username, w.Code, w.Body.String())
 	}

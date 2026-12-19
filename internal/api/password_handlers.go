@@ -52,7 +52,11 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusBadRequest, "Choose a different password")
 		return
 	}
-	ok, err := password.Verify(req.CurrentPassword, user.PasswordHash)
+	ok, err := s.verifyPassword(req.CurrentPassword, user.PasswordHash)
+	if errors.Is(err, password.ErrBusy) {
+		s.writeAuthBusy(w)
+		return
+	}
 	if err != nil || !ok {
 		s.writeError(w, http.StatusUnauthorized, "Current password is incorrect")
 		return
