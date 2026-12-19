@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"time"
 
@@ -28,7 +29,18 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusConflict, "This account signs in through its identity provider and has no local password")
 		return
 	}
-	if !s.allowPerIP(r, "password-change", 10, time.Minute) || !s.allowAttempt("password-change-user:"+user.ID, 5, time.Minute) {
+	if !s.allowPerIP(r, "password-change", 10, time.Minute) {
+		s.writeError(w, http.StatusTooManyRequests, "Too many password change attempts")
+		return
+	}
+	// The account window is refunded when verification is shed (as login does), so a busy
+	// server cannot spend a user's attempts on passwords it never checked. The per-IP window
+	// stays charged.
+	refund, allowed, err := s.reserveAttempt(r.Context(), "password-change-user:"+user.ID, 5, time.Minute)
+	if err != nil {
+		log.Printf("[SECURITY] rate-limit store unavailable: %v", err)
+	}
+	if err != nil || !allowed {
 		s.writeError(w, http.StatusTooManyRequests, "Too many password change attempts")
 		return
 	}
@@ -54,6 +66,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, err := s.verifyPassword(req.CurrentPassword, user.PasswordHash)
 	if errors.Is(err, password.ErrBusy) {
+		refund() // never checked, so not a strike
 		s.writeAuthBusy(w)
 		return
 	}

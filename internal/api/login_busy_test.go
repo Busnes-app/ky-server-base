@@ -11,6 +11,7 @@ import (
 
 	"github.com/Busnes-app/ky-primitives/password"
 	"github.com/Busnes-app/ky_server_base/internal/api"
+	"github.com/Busnes-app/ky_server_base/internal/auth"
 	"github.com/Busnes-app/ky_server_base/internal/store"
 )
 
@@ -73,5 +74,53 @@ func TestShedPasswordCheckAnswers503AndIsNotAStrike(t *testing.T) {
 	}
 	if w := settled("nobody"); w.Code != http.StatusUnauthorized {
 		t.Fatalf("unknown name once the budget is free: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// A shed check on change-password is likewise not a strike: the per-user window (5/min) is
+// refunded, so a busy server cannot lock a user out of changing a password it never checked.
+func TestShedChangePasswordIsNotAStrike(t *testing.T) {
+	t.Parallel()
+	srv, st, cfg := setupTestServer(t)
+	ctx := context.Background()
+	const oldPassword, newPassword = "CurrentPassword123!", "ReplacementPassword456!"
+	hash, err := password.Hash(oldPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := &store.User{ID: "usr_grace", Username: "grace", PasswordHash: hash, Role: "user", Status: "active", SSOProvider: "local"}
+	if err := st.Users().CreateUser(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := auth.NewSessionManager(st, cfg.Security).IssueSession(ctx, httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/auth/login", nil), user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shed atomic.Bool
+	shed.Store(true)
+	api.SetPasswordVerifierForTest(srv, func(plaintext, encoded string) (bool, error) {
+		if shed.Load() {
+			return false, password.ErrBusy
+		}
+		return password.Verify(plaintext, encoded)
+	})
+	change := func() *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]string{"current_password": oldPassword, "new_password": newPassword})
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/change-password", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.RemoteAddr = "203.0.113.58:41000" // its own per-IP window (10/min), apart from parallel tests
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+		return w
+	}
+	// More shed checks than the per-user window (5) admits, under the per-IP 10.
+	for i := 1; i <= 8; i++ {
+		if w := change(); w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" {
+			t.Fatalf("shed change %d: %d %q %s", i, w.Code, w.Header().Get("Retry-After"), w.Body.String())
+		}
+	}
+	shed.Store(false)
+	if w := change(); w.Code != http.StatusOK {
+		t.Fatalf("change after shed checks: %d %s; shed checks were counted as strikes", w.Code, w.Body.String())
 	}
 }
