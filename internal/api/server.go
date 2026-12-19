@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Busnes-app/ky-primitives/netallow"
+	"github.com/Busnes-app/ky-primitives/password"
 	"github.com/Busnes-app/ky-primitives/recoveryclient"
 	"github.com/Busnes-app/ky_server_base/internal/auth"
 	"github.com/Busnes-app/ky_server_base/internal/config"
@@ -56,6 +57,8 @@ type Server struct {
 	// draining turns /readyz to 503 on shutdown; ready caches its store Ping.
 	draining atomic.Bool
 	ready    readiness
+	// verifyPassword is password.Verify; a test swaps it to reach password.ErrBusy.
+	verifyPassword func(plaintext, encoded string) (bool, error)
 }
 
 // StopDetached aborts the slow legs of every detached handler in flight: a backup's snapshot
@@ -169,6 +172,8 @@ func NewServer(cfg *config.Config, st store.Store) *Server {
 		mux:      http.NewServeMux(),
 		attempts: make(map[string]attemptWindow),
 		powSpent: auth.NewPoWSpent(),
+
+		verifyPassword: password.Verify,
 	}
 
 	s.stopping, s.stopDetached = context.WithCancel(context.Background())

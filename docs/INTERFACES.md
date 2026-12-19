@@ -108,6 +108,10 @@ answers the same 401 as a wrong password without checking the password, and only
 that client, so nobody elsewhere can lock an account out. Unknown names cost the same
 password hashing as known ones. Invalid credentials and inactive or disabled accounts
 both return 401 `{"error":"Invalid credentials"}`; a failed or reused CAPTCHA returns 403.
+When the server's password-derivation budget is full (`ky-primitives/password.ErrBusy`), login
+and change-password return 503 `{"error":"Authentication temporarily unavailable"}` with
+`Retry-After: 1`; the password was not checked, so a login attempt does not count against the
+account window. Known and unknown names shed alike.
 
 The PoW challenge has `algorithm:"SHA-256"`, `salt`, `challenge`, `maxnumber`,
 `expires_at` (Unix seconds) and `signature`. Find an integer `number` from 1 through

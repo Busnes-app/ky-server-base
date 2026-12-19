@@ -29,11 +29,12 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- Sign-in and password change answer 503 with `Retry-After` when the server is already running its maximum number of password derivations, instead of 401 "Invalid credentials". The password was not checked, so the attempt no longer counts toward the account's 10-per-15-minutes window. Unknown names take the same path. This also removes an intermittent CI failure where parallel tests saw a correct password refused.
 - CI pulls its Docker Hub images (service containers and Dockerfile base images) through Google's mirror, mirror.gcr.io, because Docker Hub has been refusing GitHub-hosted runners intermittently. Every image keeps the same digest.
 
 ### Upgrade impact
 
-- CI only. No runtime, image content, configuration or database changes.
+- Clients may now see 503 from `POST /api/auth/login` and `POST /api/auth/change-password` under load; retry after the `Retry-After` delay. No configuration or database changes. (The mirror.gcr.io change above is CI only; `9c848f0`, which carried it, never published because CI failed.)
 
 ## Archived source b579e1f76b0b2ba43508f8452f882e7545d3c3fb
 

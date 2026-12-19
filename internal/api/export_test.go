@@ -40,3 +40,9 @@ func RegisterDetachedForTest(s *Server) func() {
 	s.detached.add()
 	return s.detached.done
 }
+
+// SetPasswordVerifierForTest replaces password.Verify for one server, so a test can make the
+// derivation budget shed a check. Test-only.
+func SetPasswordVerifierForTest(s *Server, verify func(plaintext, encoded string) (bool, error)) {
+	s.verifyPassword = verify
+}
