@@ -189,7 +189,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
 		return
 	}
-	_ = s.sessions.RevokeSession(r.Context(), w, r)
+	if err := s.sessions.RevokeSession(r.Context(), w, r); err != nil {
+		s.writeUnavailable(w, err) // still signed in: the cookies stay so a retry can end the session
+		return
+	}
 	s.writeJSON(w, http.StatusOK, map[string]bool{"logged_out": true})
 }
 

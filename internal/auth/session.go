@@ -185,11 +185,19 @@ func (sm *SessionManager) RevokeSession(ctx context.Context, w http.ResponseWrit
 		}
 	}
 
+	// A session the store did not delete stays valid wherever its token was copied: report it,
+	// and keep the cookies so a retry can still end it.
 	if rawToken != "" {
-		tokenHash := crypto.SHA256Hex([]byte(rawToken))
-		_ = sm.store.Sessions().DeleteSession(ctx, tokenHash)
+		if err := sm.store.Sessions().DeleteSession(ctx, crypto.SHA256Hex([]byte(rawToken))); err != nil {
+			return err
+		}
 	}
+	sm.ClearCookies(w)
+	return nil
+}
 
+// ClearCookies expires the session and CSRF cookies in the browser.
+func (sm *SessionManager) ClearCookies(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     CookieName(SessionCookieName, sm.config.HostCookies),
 		Value:    "",
@@ -211,6 +219,4 @@ func (sm *SessionManager) RevokeSession(ctx context.Context, w http.ResponseWrit
 		SameSite: http.SameSiteLaxMode,
 		Domain:   sm.config.CookieDomain,
 	})
-
-	return nil
 }

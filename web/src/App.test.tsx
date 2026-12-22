@@ -7,12 +7,20 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-function stub(me: () => Response | Promise<Response>) {
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const ada = { username: 'ada', role: 'admin', sso_provider: 'local' };
+
+function stub(me: () => Response | Promise<Response>, routes: Record<string, () => Response | Promise<Response>> = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url === '/api/auth/me') return me();
     if (url === '/api/settings') return json({ app_name: 'Test' });
-    return new Promise<Response>(() => {}); // page data and the sign-in CAPTCHA are not under test
+    if (routes[url]) return routes[url]();
+    return new Promise<Response>(() => {}); // page data is not under test
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -43,4 +51,32 @@ it('shows the sign-in form only for a definite authenticated:false', async () =>
   render(<App />);
   expect(await screen.findByRole('button', { name: /sign in/i })).toBeTruthy();
   expect(screen.queryByText(/temporarily unavailable/)).toBeNull();
+});
+
+it('shows the unavailable view, not the app, when /me fails right after sign-in', async () => {
+  const challenge = { algorithm: 'SHA-256', salt: 's', challenge: await sha256Hex('s1'), maxnumber: 1, expires_at: 0, signature: 'x' };
+  let signedIn = false;
+  stub(() => (signedIn ? json({ error: 'Test is temporarily unavailable; try again', code: 'unavailable' }, 503) : json({ authenticated: false })), {
+    '/api/auth/pow-challenge': () => json(challenge),
+    '/api/auth/login': () => { signedIn = true; return json({ authenticated: true, user: ada }); },
+  });
+  const { container } = render(<App />);
+  await screen.findByText('Security check verified.');
+  fireEvent.change(container.querySelector('input[type="text"]')!, { target: { value: 'ada' } });
+  fireEvent.change(container.querySelector('input[type="password"]')!, { target: { value: 'a long password!' } });
+  fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+  expect((await screen.findByRole('alert')).textContent).toContain('temporarily unavailable');
+  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+});
+
+it('stays signed in when sign-out does not reach the server, and signs out on a retry', async () => {
+  let logout = json({ error: 'Test is temporarily unavailable; try again', code: 'unavailable' }, 503);
+  stub(() => json({ authenticated: true, user: ada }), { '/api/auth/logout': () => logout });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+  expect((await screen.findByRole('alert')).textContent).toContain("You're not signed out yet");
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+  logout = json({ logged_out: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+  expect(await screen.findByRole('button', { name: /sign in/i })).toBeTruthy();
 });

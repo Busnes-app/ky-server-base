@@ -174,4 +174,14 @@ func TestPGConfigConnectTimeout(t *testing.T) {
 			t.Errorf("%s: connect timeout %s, want %s", dsn, cfg.ConnectTimeout, want)
 		}
 	}
+	// libpq's environment variable counts as the DSN's own setting; the DSN still wins over it.
+	t.Setenv("PGCONNECT_TIMEOUT", "9")
+	for dsn, want := range map[string]time.Duration{
+		"postgres://u@127.0.0.1:5432/db":                   9 * time.Second,
+		"postgres://u@127.0.0.1:5432/db?connect_timeout=3": 3 * time.Second,
+	} {
+		if cfg, err := pgConfig(dsn); err != nil || cfg.ConnectTimeout != want {
+			t.Errorf("PGCONNECT_TIMEOUT=9, %s: connect timeout %v (%v), want %s", dsn, cfg.ConnectTimeout, err, want)
+		}
+	}
 }

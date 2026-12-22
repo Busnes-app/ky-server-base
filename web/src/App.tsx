@@ -66,8 +66,15 @@ export const App: React.FC = () => {
     }
   };
 
+  // Only a server answer ends the session: on a 503 or no answer the cookie is still set, so
+  // say so instead of showing the sign-in page.
   const handleLogout = async () => {
-    await secureFetch('/api/auth/logout', { method: 'POST' });
+    const response = await secureFetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+    if (!response?.ok) {
+      setNotice("You're not signed out yet. Try again.");
+      return;
+    }
+    setNotice('');
     setUser(null);
   };
 
@@ -104,8 +111,13 @@ export const App: React.FC = () => {
         onSuccess={async (u) => {
           // A Secure session cookie is dropped on a plain-HTTP page, so a 200 from login does
           // not mean the browser is signed in: ask the server before showing the app.
-          const me = await fetch('/api/auth/me').then((r) => r.json()).catch(() => null);
-          if (me && me.authenticated === false) { // only a definite answer; a failed check proceeds
+          const resp = await fetch('/api/auth/me').catch(() => null);
+          const me = resp?.ok ? await resp.json().catch(() => null) : null;
+          if (me?.authenticated !== true && me?.authenticated !== false) { // no definite answer
+            setUnavailable(true);
+            return;
+          }
+          if (me.authenticated === false) {
             setNotice(window.location.protocol === 'http:'
               ? 'Signed in, but this browser did not keep the session: the server only sends its cookie over HTTPS. Open this server at its https:// address (KY_APP_URL).'
               : 'Signed in, but this browser did not keep the session cookie. Check that cookies are allowed for this site.');
@@ -143,6 +155,7 @@ export const App: React.FC = () => {
       />
 
       <main className="app-main">
+        {notice && <p role="alert" style={{ padding: 16 }}>{notice}</p>}
         {activeTab === 'dashboard' && <Dashboard settings={settings} user={user} onNavigate={(tab) => setActiveTab(tab)} />}
         {activeTab === 'scim' && <SCIMAdmin />}
         {activeTab === 'backup' && <Backup />}
