@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -98,20 +99,41 @@ func (sm *SessionManager) issue(ctx context.Context, w http.ResponseWriter, r *h
 		Domain:   sm.config.CookieDomain,
 	})
 
-	// Generate CSRF token for state-modifying endpoints
-	csrfToken := crypto.RandomHex(24)
+	sm.setCSRFCookie(w, sess.ExpiresAt)
+	return sess, rawToken, nil
+}
+
+// setCSRFCookie issues a fresh CSRF token for state-modifying endpoints.
+func (sm *SessionManager) setCSRFCookie(w http.ResponseWriter, expires time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     CookieName(CSRFCookieName, sm.config.HostCookies),
-		Value:    csrfToken,
+		Value:    crypto.RandomHex(24),
 		Path:     "/",
-		Expires:  sess.ExpiresAt,
+		Expires:  expires,
 		HttpOnly: false, // Read by JS to put into X-CSRF-Token header
 		Secure:   sm.config.CookieSecure,
 		SameSite: http.SameSiteLaxMode,
 		Domain:   sm.config.CookieDomain,
 	})
+}
 
-	return sess, rawToken, nil
+// RestoreCSRFCookie issues the CSRF cookie again when the request authenticated with its
+// session cookie but carries no CSRF cookie, so a browser that lost it can still send a
+// state-changing request (sign-out included) instead of being refused forever. Call it only
+// from a same-origin GET that already authenticated sess: the token is unreadable cross-site,
+// and every unsafe request still needs the header to match it.
+func (sm *SessionManager) RestoreCSRFCookie(w http.ResponseWriter, r *http.Request, sess *store.Session) {
+	if r.Method != http.MethodGet || sess == nil {
+		return
+	}
+	if c, err := r.Cookie(CookieName(CSRFCookieName, sm.config.HostCookies)); err == nil && c.Value != "" {
+		return
+	}
+	c, err := r.Cookie(CookieName(SessionCookieName, sm.config.HostCookies))
+	if err != nil || c.Value == "" || crypto.SHA256Hex([]byte(c.Value)) != sess.TokenHash {
+		return // a Bearer session needs no CSRF cookie
+	}
+	sm.setCSRFCookie(w, sess.ExpiresAt)
 }
 
 // AuthenticateRequest extracts the session token from cookie or Authorization header and returns the user.
@@ -146,7 +168,10 @@ func (sm *SessionManager) AuthenticateRequest(r *http.Request) (*store.User, *st
 		return nil, nil, err
 	}
 	if user.Status != "active" {
-		_ = sm.store.Sessions().DeleteSession(r.Context(), tokenHash)
+		// Still signed out: the account check refuses the session on every request anyway.
+		if err := sm.store.Sessions().DeleteSession(r.Context(), tokenHash); err != nil {
+			log.Printf("[AUTH] could not delete an inactive account's session: %v", err)
+		}
 		return nil, nil, store.ErrNotFound
 	}
 
@@ -173,22 +198,20 @@ func ValidateCSRF(r *http.Request, host bool) bool {
 	return len(header) == len(cookie.Value) && subtle.ConstantTimeCompare([]byte(header), []byte(cookie.Value)) == 1
 }
 
-// RevokeSession deletes the active session and clears the browser cookies.
+// RevokeSession ends every session the request presents (its Bearer token and its session
+// cookie, which may belong to different sessions) in one statement, then clears the browser
+// cookies. If the delete fails nothing is cleared: a session the store did not delete stays
+// valid wherever its token was copied, so the caller reports it and a retry can still end it.
 func (sm *SessionManager) RevokeSession(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
-	rawToken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
-		rawToken = ""
+	var hashes []string
+	if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && bearer != "" {
+		hashes = append(hashes, crypto.SHA256Hex([]byte(bearer)))
 	}
-	if rawToken == "" {
-		if cookie, err := r.Cookie(CookieName(SessionCookieName, sm.config.HostCookies)); err == nil {
-			rawToken = cookie.Value
-		}
+	if cookie, err := r.Cookie(CookieName(SessionCookieName, sm.config.HostCookies)); err == nil && cookie.Value != "" {
+		hashes = append(hashes, crypto.SHA256Hex([]byte(cookie.Value)))
 	}
-
-	// A session the store did not delete stays valid wherever its token was copied: report it,
-	// and keep the cookies so a retry can still end it.
-	if rawToken != "" {
-		if err := sm.store.Sessions().DeleteSession(ctx, crypto.SHA256Hex([]byte(rawToken))); err != nil {
+	if len(hashes) > 0 {
+		if err := sm.store.Sessions().DeleteSessions(ctx, hashes...); err != nil {
 			return err
 		}
 	}

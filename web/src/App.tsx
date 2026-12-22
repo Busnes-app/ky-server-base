@@ -67,9 +67,20 @@ export const App: React.FC = () => {
   };
 
   // Only a server answer ends the session: on a 503 or no answer the cookie is still set, so
-  // say so instead of showing the sign-in page.
+  // say so instead of showing the sign-in page. A 403 means this browser lost its CSRF cookie:
+  // /api/auth/me issues it again, so ask once and retry; if /me says signed out, it is done.
   const handleLogout = async () => {
-    const response = await secureFetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+    const logout = () => secureFetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+    let response = await logout();
+    if (response?.status === 403) {
+      const me = await fetch('/api/auth/me').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (me?.authenticated === false) {
+        setNotice('');
+        setUser(null);
+        return;
+      }
+      if (me?.authenticated === true) response = await logout();
+    }
     if (!response?.ok) {
       setNotice("You're not signed out yet. Try again.");
       return;

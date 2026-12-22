@@ -91,6 +91,8 @@ type SessionStore interface {
 	CreateSession(ctx context.Context, s *Session, expectedPasswordHash string) error
 	GetSession(ctx context.Context, tokenHash string) (*Session, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
+	// DeleteSessions ends every listed session in one statement: all of them or none.
+	DeleteSessions(ctx context.Context, tokenHashes ...string) error
 	DeleteUserSessions(ctx context.Context, userID string) error
 	// EndSSOSubject ends the provider subject's sessions whose credentials were verified
 	// before cutoff and fences that subject's earlier logins until fenceUntil.

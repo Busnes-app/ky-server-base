@@ -49,6 +49,13 @@ func (s lookupFailingSessions) DeleteSession(ctx context.Context, tokenHash stri
 	return s.SessionStore.DeleteSession(ctx, tokenHash)
 }
 
+func (s lookupFailingSessions) DeleteSessions(ctx context.Context, tokenHashes ...string) error {
+	if s.owner.armed.Load() && s.owner.del {
+		return s.owner.err
+	}
+	return s.SessionStore.DeleteSessions(ctx, tokenHashes...)
+}
+
 type lookupFailingUsers struct {
 	store.UserStore
 	owner *lookupFailingStore

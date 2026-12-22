@@ -33,11 +33,12 @@ These are human summaries, not a raw version-control log.
 - A session lookup the database cannot answer no longer reads as signed out. Routes that need a session, `/api/auth/me` and `/api/settings` answer 503 (`"code":"unavailable"`, `Retry-After: 5`) instead of 401 or `{"authenticated":false}`, and the web app shows "temporarily unavailable" with a Try again button instead of the sign-in form.
 - Frontend build tools (#161): TypeScript 7.1.2, Vite 8.4.4, jsdom 31.3, `@types/react` 19.3.4 and Playwright 1.66.1, with the CI browser image moved to Playwright `v1.66.1-noble` (pinned by digest). The shipped bundle is rebuilt; the browser targets are unchanged.
 - Sign-out no longer reports success when the session could not be deleted: it answers 503, keeps the cookies so a retry can end the session, and the web app says "You're not signed out yet. Try again." After signing in, the web app shows the app only when `/api/auth/me` confirms the session; otherwise it shows "temporarily unavailable" with Try again.
+- A request that presents both a Bearer token and a session cookie of different sessions now ends both on sign-out, in one statement; before, only the Bearer session ended while the other's cookie was cleared. A browser that lost its CSRF cookie is no longer stuck signed in: `GET /api/auth/me` issues the cookie again and the web app retries the sign-out once. A failed delete of an inactive account's session is now logged.
 
 ### Upgrade impact
 
 - No database or configuration change. A PostgreSQL server that takes longer than 5 seconds to accept a connection now fails that attempt; set `connect_timeout` (seconds) in `KY_DB_DSN` to allow longer; with several hosts in the DSN the limit applies to each host in turn. SQLite installs are unaffected.
-- API clients that treated any 401 as "signed out" now get 503 during a database outage; retry after `Retry-After` and keep the session. A 503 from `POST /api/auth/logout` means the session is still live.
+- API clients that treated any 401 as "signed out" now get 503 during a database outage; retry after `Retry-After` and keep the session. A 503 from `POST /api/auth/logout` means the session is still live. `SessionStore` gains `DeleteSessions`; a product with its own `SessionStore` implementation or test double must add it.
 
 ## Archived source e82c7cb6107f89f6e08a50fb3c54cbd6f42b5f49
 

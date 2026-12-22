@@ -80,3 +80,31 @@ it('stays signed in when sign-out does not reach the server, and signs out on a 
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(await screen.findByRole('button', { name: /sign in/i })).toBeTruthy();
 });
+
+for (const [name, meAfter, signedOut, logouts] of [
+  ['/me restores the CSRF cookie', () => json({ authenticated: true, user: ada }), true, 2],
+  ['/me says signed out', () => json({ authenticated: false }), true, 1],
+  ['/me is unavailable', () => json({ error: 'Test is temporarily unavailable; try again', code: 'unavailable' }, 503), false, 1],
+] as const) {
+  it(`answers a sign-out refused for a lost CSRF cookie when ${name}`, async () => {
+    let refused = false;
+    const fetchMock = stub(() => (refused ? meAfter() : json({ authenticated: true, user: ada })), {
+      '/api/auth/logout': () => {
+        if (refused) return json({ logged_out: true });
+        refused = true;
+        return json({ error: 'Invalid CSRF token' }, 403);
+      },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    if (signedOut) {
+      expect(await screen.findByRole('button', { name: /sign in/i })).toBeTruthy();
+    } else {
+      expect((await screen.findByRole('alert')).textContent).toContain("You're not signed out yet");
+      expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+    }
+    const calls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(calls.filter((u) => u === '/api/auth/logout')).toHaveLength(logouts);
+    expect(calls.filter((u) => u === '/api/auth/me')).toHaveLength(2);
+  });
+}

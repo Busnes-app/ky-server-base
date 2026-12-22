@@ -197,7 +197,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
-	user, _, err := s.sessions.AuthenticateRequest(r)
+	user, sess, err := s.sessions.AuthenticateRequest(r)
 	if err != nil && !auth.SignedOut(err) {
 		s.writeUnavailable(w, err)
 		return
@@ -206,6 +206,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
 		return
 	}
+	// A browser that lost its CSRF cookie gets it back here, or it could never sign out.
+	s.sessions.RestoreCSRFCookie(w, r, sess)
 
 	s.writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,

@@ -72,6 +72,8 @@ Out of scope: an attacker who runs code on the host or holds both the database a
   their session; a SCIM status or role change revokes the user's sessions. A lookup the store
   cannot answer fails closed with 503 and never runs the handler; only a missing or expired
   session reads as signed out (`auth.SignedOut`, `TestFailedSessionLookupIsUnavailableNotSignedOut`).
+  Sign-out ends every session the request presents in one statement before clearing cookies,
+  or ends none and answers 503 (`TestSignOutEndsEverySessionItPresents`).
 - **Economy of mechanism.** Eight direct Go modules; OAuth/OIDC and SCIM come from maintained
   libraries rather than local parsers.
 - **Open design.** Only published algorithms (Argon2id, AES-256-GCM, HMAC-SHA-256, SHA-256,
