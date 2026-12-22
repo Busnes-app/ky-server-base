@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Busnes-app/ky_server_base/internal/config"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 )
 
@@ -83,7 +82,7 @@ func openPostgres(ctx context.Context, dsn string, maxOpen, maxIdle int, maxLife
 }
 
 func openPostgresDB(ctx context.Context, dsn string, maxOpen, maxIdle int, maxLifetime time.Duration) (*sql.DB, error) {
-	db, err := sql.Open("pgx", dsn)
+	db, err := openPGPool(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open postgres database: %w", err)
 	}

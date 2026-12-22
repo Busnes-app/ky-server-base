@@ -111,13 +111,12 @@ func (s *Server) syncRecoveryKey(ctx context.Context) error {
 	return err
 }
 
-// actorID is the session user behind an admin request, resolved while the request is live.
+// actorID is the admin requireAdmin authenticated for this request.
 func (s *Server) actorID(r *http.Request) string {
-	user, _, err := s.sessions.AuthenticateRequest(r)
-	if err != nil {
-		return ""
+	if user, _ := r.Context().Value(sessionUserKey{}).(*store.User); user != nil {
+		return user.ID
 	}
-	return user.ID
+	return ""
 }
 
 // handleBackupDrill seals the live payload to a throwaway key, opens it in a sandbox and

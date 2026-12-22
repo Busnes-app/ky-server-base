@@ -349,35 +349,45 @@ func (s *Server) routes() {
 // requireAdmin rejects requests without a valid session, or with a non-admin one.
 func (s *Server) requireAdmin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		user, _, err := s.sessions.AuthenticateRequest(r)
-		if err != nil {
-			if errors.Is(err, auth.ErrPasswordChangeRequired) {
-				s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "Change your password before continuing", "code": "password_change_required"})
-			} else {
-				s.writeError(w, http.StatusUnauthorized, "Authentication required")
-			}
+		user := s.authenticate(w, r)
+		if user == nil {
 			return
 		}
 		if user.Role != "admin" {
 			s.writeError(w, http.StatusForbidden, "Administrator role required")
 			return
 		}
-		h(w, r)
+		h(w, r.WithContext(context.WithValue(r.Context(), sessionUserKey{}, user)))
 	}
 }
 
 func (s *Server) requireAuthenticated(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, _, err := s.sessions.AuthenticateRequest(r); err != nil {
-			if errors.Is(err, auth.ErrPasswordChangeRequired) {
-				s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "Change your password before continuing", "code": "password_change_required"})
-			} else {
-				s.writeError(w, http.StatusUnauthorized, "Authentication required")
-			}
+		if s.authenticate(w, r) == nil {
 			return
 		}
 		h(w, r)
 	}
+}
+
+type sessionUserKey struct{}
+
+// authenticate returns the request's user, or answers and returns nil: 403 for a session that
+// must change its password first, 401 for no valid session, and 503 when the store cannot
+// answer, which is never read as signed out.
+func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) *store.User {
+	user, _, err := s.sessions.AuthenticateRequest(r)
+	switch {
+	case err == nil:
+		return user
+	case errors.Is(err, auth.ErrPasswordChangeRequired):
+		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "Change your password before continuing", "code": "password_change_required"})
+	case auth.SignedOut(err):
+		s.writeError(w, http.StatusUnauthorized, "Authentication required")
+	default:
+		s.writeUnavailable(w, err)
+	}
+	return nil
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -488,4 +498,11 @@ func (s *Server) writeJSON(w http.ResponseWriter, status int, data any) {
 
 func (s *Server) writeError(w http.ResponseWriter, status int, message string) {
 	s.writeJSON(w, status, map[string]string{"error": message})
+}
+
+// writeUnavailable answers a request the store could not serve; the client keeps its session.
+func (s *Server) writeUnavailable(w http.ResponseWriter, err error) {
+	log.Printf("[API] store unavailable: %v", err)
+	w.Header().Set("Retry-After", "5")
+	s.writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": s.config.Server.AppName + " is temporarily unavailable; try again", "code": "unavailable"})
 }

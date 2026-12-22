@@ -69,7 +69,11 @@ Out of scope: an attacker who runs code on the host or holds both the database a
   trust-everything proxy list; forwarded headers are ignored until a proxy is named; private
   KyRecovery destinations are refused unless `KY_BACKUP_ALLOW_PRIVATE_RECOVERY` is set.
 - **Complete mediation.** Session lookup on every request rejects inactive accounts and deletes
-  their session; a SCIM status or role change revokes the user's sessions.
+  their session; a SCIM status or role change revokes the user's sessions. A lookup the store
+  cannot answer fails closed with 503 and never runs the handler; only a missing or expired
+  session reads as signed out (`auth.SignedOut`, `TestFailedSessionLookupIsUnavailableNotSignedOut`).
+  Sign-out ends every session the request presents in one statement before clearing cookies,
+  or ends none and answers 503 (`TestSignOutEndsEverySessionItPresents`).
 - **Economy of mechanism.** Eight direct Go modules; OAuth/OIDC and SCIM come from maintained
   libraries rather than local parsers.
 - **Open design.** Only published algorithms (Argon2id, AES-256-GCM, HMAC-SHA-256, SHA-256,

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Busnes-app/ky-primitives/netallow"
+	"github.com/Busnes-app/ky_server_base/internal/auth"
 	"github.com/Busnes-app/ky_server_base/internal/config"
 	"github.com/Busnes-app/ky_server_base/internal/store"
 )
@@ -34,6 +35,10 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, _, err := s.sessions.AuthenticateRequest(r)
+	if err != nil && !auth.SignedOut(err) && !errors.Is(err, auth.ErrPasswordChangeRequired) {
+		s.writeUnavailable(w, err)
+		return
+	}
 	if err != nil {
 		s.writeJSON(w, http.StatusOK, out)
 		return
