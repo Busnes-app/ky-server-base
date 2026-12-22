@@ -197,6 +197,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	// AuthenticateRequest lets a must-change-password session through on this route (and on
+	// change-password and logout), so ErrPasswordChangeRequired never arrives here
+	// (TestPasswordChangeRequiredSessionReachesMeSignOutAndChange).
 	user, sess, err := s.sessions.AuthenticateRequest(r)
 	if err != nil && !auth.SignedOut(err) {
 		s.writeUnavailable(w, err)

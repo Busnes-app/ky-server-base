@@ -34,6 +34,7 @@ These are human summaries, not a raw version-control log.
 - Frontend build tools (#161): TypeScript 7.1.2, Vite 8.4.4, jsdom 31.3, `@types/react` 19.3.4 and Playwright 1.66.1, with the CI browser image moved to Playwright `v1.66.1-noble` (pinned by digest). The shipped bundle is rebuilt; the browser targets are unchanged.
 - Sign-out no longer reports success when the session could not be deleted: it answers 503, keeps the cookies so a retry can end the session, and the web app says "You're not signed out yet. Try again." After signing in, the web app shows the app only when `/api/auth/me` confirms the session; otherwise it shows "temporarily unavailable" with Try again.
 - A request that presents both a Bearer token and a session cookie of different sessions now ends both on sign-out, in one statement; before, only the Bearer session ended while the other's cookie was cleared. A browser that lost its CSRF cookie is no longer stuck signed in: `GET /api/auth/me` issues the cookie again and the web app retries the sign-out once. A failed delete of an inactive account's session is now logged.
+- A test now pins that a session which must change its password still reaches `GET /api/auth/me`, sign-out and change-password (test only; no behaviour change).
 
 ### Upgrade impact
 
