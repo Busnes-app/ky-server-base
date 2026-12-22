@@ -442,7 +442,7 @@ reader in the binary. The shipped `docker-compose.yml` passes its `.env` to the 
 | `KY_ENV` | `development` | `production` requires a session secret and defaults to Secure cookies |
 | `KY_DB_DRIVER` | `sqlite` | Persistent-file SQLite (`sqlite3` alias) or `postgres` (`postgresql`/`pgx` aliases); other drivers are not implemented |
 | `KY_DATA_DIR` | `./data` | Local database/key directory |
-| `KY_DB_DSN` | SQLite file under data dir; development PostgreSQL URL when selected | Store connection string; configure production PostgreSQL credentials and TLS explicitly. A SQLite DSN other than `<KY_DATA_DIR>/ky_server.db` disables backups |
+| `KY_DB_DSN` | SQLite file under data dir; development PostgreSQL URL when selected | Store connection string; configure production PostgreSQL credentials and TLS explicitly. Each PostgreSQL connection attempt gives up after 5 seconds unless the DSN sets a non-zero `connect_timeout` (seconds). A SQLite DSN other than `<KY_DATA_DIR>/ky_server.db` disables backups |
 | `KY_MIGRATE_POSTGRES_DSN` | Empty | Target DSN read only by `migrate-postgres`; keep in a protected environment file |
 | `KY_DB_MAX_OPEN_CONNS` | `25` | Database pool maximum open connections; PostgreSQL requires at least 4 (worker lock, backup-run lock, snapshot transaction, one for requests and probes); lower refuses startup |
 | `KY_DB_MAX_IDLE_CONNS` | `5` | Database pool idle connections |

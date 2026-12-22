@@ -29,6 +29,16 @@ These are human summaries, not a raw version-control log.
 
 ### Changes
 
+- PostgreSQL: a connection attempt that a database or router accepts and never answers no longer stalls the server for minutes. Each attempt now gives up after 5 seconds unless `KY_DB_DSN` sets a non-zero `connect_timeout`. Before, one such attempt held every request waiting for a connection until TCP gave up, about two minutes, because the pool opens connections for waiting requests one at a time.
+
+### Upgrade impact
+
+- No database or configuration change. A PostgreSQL server that takes longer than 5 seconds to accept a connection now fails that attempt; set `connect_timeout` (seconds) in `KY_DB_DSN` to allow longer. SQLite installs are unaffected.
+
+## Archived source e82c7cb6107f89f6e08a50fb3c54cbd6f42b5f49
+
+### Changes
+
 - Sign-in and password change answer 503 with `Retry-After` when the server is already running its maximum number of password derivations, instead of 401 "Invalid credentials". The password was not checked, so the attempt no longer counts toward the account's 10-per-15-minutes window. Unknown names take the same path. This also removes an intermittent CI failure where parallel tests saw a correct password refused.
 - CI pulls its Docker Hub images (service containers and Dockerfile base images) through Google's mirror, mirror.gcr.io, because Docker Hub has been refusing GitHub-hosted runners intermittently. Every image keeps the same digest.
 

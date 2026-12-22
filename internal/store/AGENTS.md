@@ -48,6 +48,10 @@ Owns data models, store interfaces (`UserStore`, `SessionStore`, `GroupStore`, `
   and plain names of one file must have the same lock identity.
 - SQLite runs in WAL mode with foreign keys enabled. `openSQLite` takes a path or a `file:` URI (the same parse as `internal/backup`) and refuses a server URL (`scheme://`) without echoing it, so a PostgreSQL DSN under the sqlite driver never becomes a stray file.
 - PostgreSQL queries are rebound dynamically from standard positional parameters.
+- PostgreSQL pools open through `openPGPool` (`pgpool.go`): every dial gives up after
+  `pgConnectTimeout` (5 s) unless the DSN sets a non-zero `connect_timeout`. database/sql dials
+  for waiting callers in one background goroutine, so an unbounded dial a router accepts and never
+  answers would hold every queued slot until TCP gives up (`TestPostgresPoolDialIsBounded`).
 
 ## Verification
 - `go test -v ./internal/store/...`
