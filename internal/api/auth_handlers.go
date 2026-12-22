@@ -195,6 +195,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	user, _, err := s.sessions.AuthenticateRequest(r)
+	if err != nil && !auth.SignedOut(err) {
+		s.writeUnavailable(w, err)
+		return
+	}
 	if err != nil {
 		s.writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
 		return

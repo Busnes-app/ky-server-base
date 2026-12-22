@@ -21,6 +21,12 @@ const (
 
 var ErrPasswordChangeRequired = errors.New("password change required")
 
+// SignedOut reports whether an AuthenticateRequest error means no valid session. Any other
+// error is the store failing to answer, which must never read as signed out.
+func SignedOut(err error) bool {
+	return errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrSessionExpired)
+}
+
 // CookieName is the name a cookie has on this server: with host cookies (an https app URL,
 // config.SecurityConfig.HostCookies) it carries the __Host- prefix, which
 // the browser accepts only from this host (Secure, Path=/, no Domain), so a sibling subdomain

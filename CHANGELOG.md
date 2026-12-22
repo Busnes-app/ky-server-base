@@ -30,10 +30,12 @@ These are human summaries, not a raw version-control log.
 ### Changes
 
 - PostgreSQL: a connection attempt that a database or router accepts and never answers no longer stalls the server for minutes. Each attempt now gives up after 5 seconds unless `KY_DB_DSN` sets a non-zero `connect_timeout`. Before, one such attempt held every request waiting for a connection until TCP gave up, about two minutes, because the pool opens connections for waiting requests one at a time.
+- A session lookup the database cannot answer no longer reads as signed out. Routes that need a session, `/api/auth/me` and `/api/settings` answer 503 (`"code":"unavailable"`, `Retry-After: 5`) instead of 401 or `{"authenticated":false}`, and the web app shows "temporarily unavailable" with a Try again button instead of the sign-in form.
 
 ### Upgrade impact
 
 - No database or configuration change. A PostgreSQL server that takes longer than 5 seconds to accept a connection now fails that attempt; set `connect_timeout` (seconds) in `KY_DB_DSN` to allow longer. SQLite installs are unaffected.
+- API clients that treated any 401 as "signed out" now get 503 during a database outage; retry after `Retry-After` and keep the session.
 
 ## Archived source e82c7cb6107f89f6e08a50fb3c54cbd6f42b5f49
 

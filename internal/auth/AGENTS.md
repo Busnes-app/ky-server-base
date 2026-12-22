@@ -14,6 +14,7 @@ Owns session issuance and verification, the client-address helpers, and PoW chal
 - Active sessions are stored with SHA-256 hashed tokens and verified against secure HttpOnly / SameSite cookies or Bearer headers.
 - `CookieName` names every cookie the server sets or reads: with `HostCookies` (an https `KY_APP_URL`, whose cookies are always Secure) it adds the `__Host-` prefix (Secure, `Path=/`, no Domain), so a sibling subdomain cannot plant a session, CSRF or SSO state cookie; bare names are then never read. `ValidateCSRF` takes the same flag.
 - Session authentication rejects inactive accounts and deletes their presented session.
+- `SignedOut(err)` is the one test for an `AuthenticateRequest` error meaning "no valid session" (`store.ErrNotFound`, `store.ErrSessionExpired`). Any other error is the store failing to answer and must never be read as signed out.
 - PoW solutions must carry unexpired server-signed challenge metadata. `VerifyPoWSolution` with a `PoWSpent` set accepts each solved salt once until it expires; salts are recorded only after the signature and work check out, and expired ones are pruned whenever the set has doubled; there is no cap that would let a solution through unrecorded.
 - `CheckPoWSolution` validates signed work without spending it; PostgreSQL API handlers
   spend the returned salt atomically in shared storage. SQLite retains `PoWSpent`.

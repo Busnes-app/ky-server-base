@@ -80,9 +80,15 @@ Sources: [auth handlers](../internal/api/auth_handlers.go),
 |---|---|---|
 | GET `/api/auth/pow-challenge` | Anonymous; no body | 200 challenge object described below |
 | POST `/api/auth/login` | Anonymous JSON: `username`, `password`, optional `captcha_token` | 200 authenticated user and session/CSRF cookies |
-| GET `/api/auth/me` | Optional session; no body | 200 `{"authenticated":false}` or `{"authenticated":true,"user":User}` |
+| GET `/api/auth/me` | Optional session; no body | 200 `{"authenticated":false}` or `{"authenticated":true,"user":User}`; 503 when the session lookup cannot be answered (below) |
 | POST `/api/auth/change-password` | Any local-account session (also a restricted one); JSON: `current_password`, `new_password`; cookie CSRF applies; 409 for a federated account | 200 `{"password_changed":true,"login_required":true}`; replacement flag cleared; all sessions revoked |
 | POST `/api/auth/logout` | Optional session; no body; cookie CSRF applies | 200 `{"logged_out":true}`; current session revoked and cookies expired |
+
+A session lookup the database cannot answer is never read as signed out. Every route that
+needs a session, `/api/auth/me` and `/api/settings` then answer 503
+`{"error":"<app> is temporarily unavailable; try again","code":"unavailable"}` with
+`Retry-After: 5`, without running the handler. 401 (and `authenticated:false`) means only a
+missing, unknown or expired session.
 
 A completed login returns `{"authenticated":true,"user":User}`. `User`
 contains `id`, `username`, `email`, `display_name`, `role`, `status`, `sso_provider`,
