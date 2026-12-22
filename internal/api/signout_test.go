@@ -278,3 +278,15 @@ func TestFailedPasswordChangeKeepsCookiesAndSessions(t *testing.T) {
 		t.Fatalf("a failed change ended another session: %v", err)
 	}
 }
+
+// /api/auth/me is never cached: the answer belongs to one session and may set a CSRF cookie.
+func TestMeIsNeverCached(t *testing.T) {
+	t.Parallel()
+	srv, st, _ := setupTestServer(t)
+	session := loginAs(t, srv, st, "me-no-store", "admin")
+	for name, cookies := range map[string][]*http.Cookie{"signed out": nil, "signed in": {session}} {
+		if w := send(t, srv, "GET", "/api/auth/me", "", "", cookies...); w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: Cache-Control %q", name, w.Header().Get("Cache-Control"))
+		}
+	}
+}

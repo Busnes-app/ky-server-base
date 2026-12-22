@@ -80,7 +80,7 @@ Sources: [auth handlers](../internal/api/auth_handlers.go),
 |---|---|---|
 | GET `/api/auth/pow-challenge` | Anonymous; no body | 200 challenge object described below |
 | POST `/api/auth/login` | Anonymous JSON: `username`, `password`, optional `captcha_token` | 200 authenticated user and session/CSRF cookies |
-| GET `/api/auth/me` | Optional session; no body | 200 `{"authenticated":false}` or `{"authenticated":true,"user":User}`; a GET whose session cookie authenticated but that carries no CSRF cookie also gets a new CSRF cookie. 503 when the session lookup cannot be answered (below) |
+| GET `/api/auth/me` | Optional session; no body | 200 `{"authenticated":false}` or `{"authenticated":true,"user":User}`; a GET whose session cookie authenticated but that carries no CSRF cookie also gets a new CSRF cookie. Always `Cache-Control: no-store`. 503 when the session lookup cannot be answered (below) |
 | POST `/api/auth/change-password` | Any local-account session (also a restricted one); JSON: `current_password`, `new_password`; cookie CSRF applies; 409 for a federated account | 200 `{"password_changed":true,"login_required":true}`; replacement flag cleared; all sessions revoked |
 | POST `/api/auth/logout` | Optional session; no body; cookie CSRF applies | 200 `{"logged_out":true}`; every session the request presents (Bearer token and session cookie) revoked in one statement, then cookies expired. 503 `unavailable` when the sessions could not be deleted: none ended, still signed in, cookies kept, retry. 403 without the CSRF cookie: `GET /api/auth/me` restores it, then retry |
 
